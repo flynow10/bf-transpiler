@@ -41,6 +41,22 @@ public class SymbolTable(SymbolTable? parent = null)
         return false;
     }
 
+    public bool SetVariable(string name, Variable variable)
+    {
+        if (Variables.ContainsKey(name))
+        {
+            Variables[name] = variable;
+            return true;
+        }
+
+        if (Parent != null)
+        {
+            return SetVariable(name, variable);
+        }
+
+        return false;
+    }
+
     public bool HasVariable(string name)
     {
         if (Variables.ContainsKey(name))

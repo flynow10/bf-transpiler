@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using brainfuck_transpiler.Unfuck.AST;
 using brainfuck_transpiler.Utils;
 using BinaryExpression = brainfuck_transpiler.Unfuck.AST.BinaryExpression;
@@ -31,6 +30,14 @@ public class Transpiler
         Debug = debug;
     }
 
+    public void CompileBlock(Block block)
+    {
+        foreach (Statement statement in block.Statements)
+        {
+            CompileStatement(statement);
+        }
+    }
+
     public void CompileStatement(Statement statement)
     {
         if (statement is Declaration declaration)
@@ -49,6 +56,17 @@ public class Transpiler
         {
             CompilePrint(printStatement);
             return;
+        }
+
+        if (statement is View viewStatement)
+        {
+            CompileView(viewStatement);
+            return;
+        }
+
+        if (statement is Loop loop)
+        {
+            CompileLoop(loop);
         }
     }
     
@@ -79,8 +97,15 @@ public class Transpiler
         {
             throw new TranspilerException("Cannot assign expression of type " + type + " to variable of type " + variable.Type + "!");
         }
-        
-        variable.Location = location;
+
+        if (variable.Location == null)
+        {
+            topScope.SetVariable(id, new SymbolTable.Variable(id, type, location));
+        }
+        else
+        {
+            MoveMemByte(location, variable.Location);
+        }
     }
 
     public void CompilePrint(Print print)
@@ -89,13 +114,43 @@ public class Transpiler
 
         if (type == DataType.Integer)
         {
-            LoadMemSafe(location);
+            LoadMem(location);
             PrintPopByte();
         }
         else
         {
             PrintString(location);
         }
+    }
+
+    public void CompileView(View view)
+    {
+        (string location, DataType type) = CompileExpression(view.Expression);
+
+        if (type != DataType.Integer)
+        {
+            throw new TranspilerException("Unable to view expression of type " +  type + "!");
+        }
+        
+        LoadMem(location);
+        PrintPopInteger();
+    }
+
+    public void CompileLoop(Loop loop)
+    {
+        (string location, DataType type) = CompileExpression(loop.Expression);
+
+        if (type != DataType.Integer)
+        {
+            throw new TranspilerException("Loop must be of type integer!");
+        }
+        
+        LoadMem(location);
+        Loop();
+        symbolTableStack.Push(new SymbolTable(topScope));
+        CompileBlock(loop.LoopBlock);
+        PopScope();
+        EndLoop();
     }
 
     public (string, DataType) CompileExpression(Expression expression)
@@ -202,9 +257,7 @@ public class Transpiler
                 throw new TranspilerException("String variables must be at the top level of an expression!");
             }
             
-            LoadMem(variable.Location);
-            DuplicateStack();
-            StorePop(variable.Location);
+            LoadMemSafe(variable.Location);
             return null;
         }
 
@@ -213,6 +266,16 @@ public class Transpiler
             throw new TranspilerException("Failed to compile expression!");
         }
         return null;
+    }
+
+    public void PopScope()
+    {
+        SymbolTable table = symbolTableStack.Pop();
+        foreach (var symbol in table.Variables)
+        {
+            if(symbol.Value.Location != null)
+                ClearPointer(symbol.Value.Location);
+        }
     }
 
     public void PushStack(byte number)
@@ -312,13 +375,17 @@ public class Transpiler
 
     private void IncrementStackPointer(int increment = 1)
     {
-        if (stackPointer + increment > MAX_STACK_SIZE)
-        {
-            throw new StackException("Stack is out of memory!");
-        }
+        EnsureCapacity(increment);
         stackPointer += increment;
     }
 
+    private void EnsureCapacity(int size)
+    {
+        if (stackPointer + size > MAX_STACK_SIZE)
+        {
+            throw new StackException("Stack is out of memory!");
+        }
+    }
     public void StorePop(string identifier)
     {
         int pointer = pointers.GetValueOrDefault(identifier, heapPointer);
@@ -451,13 +518,7 @@ public class Transpiler
 
         if (clearPointer)
         {
-            if (heapPointer == pointer + 1)
-            {
-                heapPointer--;
-            }
-            pointers.Remove(identifier);
-            pointerSizes.Remove(identifier);
-            pointerTypes.Remove(identifier);
+            RemovePointer(identifier);
         }
         IncrementStackPointer();
     }
@@ -468,11 +529,89 @@ public class Transpiler
         DuplicateStack();
         StorePop(identifier);
     }
+
+    public void MoveMemByte(string source, string destination)
+    {
+        if (!pointers.TryGetValue(source, out var sourcePointer))
+        {
+            throw new TranspilerException("No such identifier: " + source);
+        }
+        
+        if (!pointers.TryGetValue(destination, out var destinationPointer))
+        {
+            throw new TranspilerException("No such identifier: " + destination);
+        }
+        
+        DataType sourcePointerType = pointerTypes[source];
+        if (sourcePointerType != DataType.Integer)
+        {
+            throw new TranspilerException("Only integer pointers can be moved!");
+        }
+        
+        DataType destinationPointerType = pointerTypes[source];
+        if (destinationPointerType != DataType.Integer)
+        {
+            throw new TranspilerException("Only integer pointers can be moved!");
+        }
+        
+        int distanceToSource = sourcePointer - stackPointer;
+        int distanceToDestination = destinationPointer - sourcePointer;
+        
+        BFCode += ">".Repeat(distanceToSource + distanceToDestination);
+        BFCode += "[-]";
+        string toSourceChar = distanceToDestination < 0 ? ">" : "<";
+        string toDestinationChar = distanceToDestination < 0 ? "<" : ">";
+        int absDistanceBetweenPtrs = Math.Abs(distanceToDestination);
+        BFCode += toSourceChar.Repeat(absDistanceBetweenPtrs);
+        BFCode += "[-" + toDestinationChar.Repeat(absDistanceBetweenPtrs) + "+" + toSourceChar.Repeat(absDistanceBetweenPtrs) + "]";
+        BFCode += "<".Repeat(distanceToSource);
+        if(Debug)  BFCode += "move(" + source + " " + destination + ")\n";
+        
+        RemovePointer(source);
+    }
+
+    public void ClearPointer(string identifier)
+    {
+        if (!pointers.TryGetValue(identifier, out var pointer))
+        {
+            throw new TranspilerException("No such identifier: " + identifier);
+        }
+        
+        int pointerSize = pointerSizes[identifier];
+        
+        int distanceToHeap = pointer - stackPointer;
+        BFCode += ">".Repeat(distanceToHeap);
+        BFCode += "[-]>".Repeat(pointerSize);
+        BFCode += "<".Repeat(distanceToHeap + pointerSize);
+        if (Debug) BFCode += "clear(" + identifier + ")\n";
+        
+        RemovePointer(identifier);
+    }
+    
+    public void RemovePointer(string identifier)
+    {
+        int pointer = pointers[identifier];
+        if (heapPointer == pointer + 1)
+        {
+            heapPointer--;
+        }
+        pointers.Remove(identifier);
+        pointerSizes.Remove(identifier);
+        pointerTypes.Remove(identifier);
+    }
     public void PrintPopByte()
     {
         Pop();
         BFCode += ".[-]";
         if (Debug) BFCode += "printpop\n";
+    }
+
+    public void PrintPopInteger()
+    {
+        Pop();
+        EnsureCapacity(6);
+        BFCode += ">>++++++++++<<[->+>-[>+>>]>[+[-<+>]>+>>]<<<<<<]>>[-]>>>++++++++++<[->-[>+>>]>[+[-<+>]>+>>]<<<<<]>[-]>>[>++++++[-<++++++++>]<.<<+>+>[-]]<[<[->-<]++++++[->++++++++<]>.[-]]<<++++++[-<++++++++>]<.[-]<<[-<+>]<[-]";
+        if(Debug)  BFCode += "printint\n";
     }
 
     public void PrintString(string identifier)
@@ -522,6 +661,10 @@ public class Transpiler
 
     private string CreateNumber(byte number)
     {
+        if (number < 5)
+        {
+            return "+".Repeat(number) + ">";
+        }
         int nearestSquare = (int)Math.Round(Math.Sqrt(number));
         int offset = number - nearestSquare * nearestSquare;
 

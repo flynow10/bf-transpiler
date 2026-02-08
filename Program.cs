@@ -1,42 +1,30 @@
 ﻿using brainfuck_transpiler.Brainfuck;
 using brainfuck_transpiler.Unfuck;
 using brainfuck_transpiler.Unfuck.AST;
+using brainfuck_transpiler.Utils;
 
-// string codeFile = FileUtils.LoadFile(args[0]);
-
-List<Lexer.Token> tokens = Lexer.Tokenize("int a = 65;\n" +
-                                          "int b = 2 + a;\n" +
-                                          "print(a);\n" +
-                                          "print(b);");
+string codeFile = FileUtils.LoadFile(args[0]);
+// string testProgram = "int a = 65;\n" +
+//                      "loop(3) {" +
+//                      "  a = a + 1;\n" +
+//                      "  print(a);" +
+//                      "}";
+List<Lexer.Token> tokens = Lexer.Tokenize(codeFile);
+// Console.WriteLine(String.Join("\n", tokens.Select(t => t.Type.ToString())));
 
 Parser parser = new Parser(tokens);
 Block block = parser.Parse();
 // block.PrintTree(0);
 
-Transpiler tp = new Transpiler();
+Transpiler tp = new Transpiler(true);
 
-// tp.PushStack(65);
-// tp.StorePop("_i1_0");
-// tp.PushStack(2);
-// tp.LoadMemSafe("_i1_0");
-// tp.Add();
-// tp.StorePop("_i1_1");
-// tp.LoadMemSafe("_i1_0");
-// tp.StorePop("_i1_2");
-// tp.LoadMemSafe("_i1_2");
-// tp.PrintPopByte();
-
-
-foreach (Statement blockStatement in block.Statements)
-{
-    tp.CompileStatement(blockStatement);
-}
+tp.CompileBlock(block);
 
 string bfCode = tp.GetCode();
 
 Console.WriteLine(bfCode);
 
-BrainfuckParser bfParser = new BrainfuckParser();
+BrainfuckParser bfParser = new BrainfuckParser(false);
 
 bfParser.LoadCode(bfCode);
 

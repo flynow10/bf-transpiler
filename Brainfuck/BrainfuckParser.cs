@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using brainfuck_transpiler.Unfuck;
 using brainfuck_transpiler.Utils;
 
 namespace brainfuck_transpiler.Brainfuck;
@@ -150,7 +151,10 @@ public class BrainfuckParser
 
     private void PrintDebug()
     {
+        Console.WriteLine("Stack:");
         Console.WriteLine(GetMemoryAsString());
+        Console.WriteLine("Heap:");
+        Console.WriteLine(GetMemoryAsString(Transpiler.HEAP_START));
         string[] lines = code.Split("\n");
         int length = lines[0].Length + 1;
         for (int i = 1; i < lines.Length; i++)
@@ -162,6 +166,7 @@ public class BrainfuckParser
             }
             length += lines[i].Length + 1;
         }
+        Console.WriteLine();
     }
 
     private void ShiftLeft()

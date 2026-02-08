@@ -9,6 +9,7 @@ public static class Lexer
         {new Regex("^string|int"), TokenType.Type},
         {new Regex("^input"), TokenType.Input},
         {new Regex("^print"), TokenType.Print},
+        {new Regex("^view"), TokenType.View},
         {new Regex("^loop"), TokenType.Loop},
         {new Regex("^if"), TokenType.If},
         {new Regex("^else"), TokenType.Else},
@@ -40,7 +41,7 @@ public static class Lexer
                 continue;
             }
 
-            Match commentMatch = Regex.Match(input, @"^\/\/[^\n]*\n");
+            Match commentMatch = Regex.Match(input, @"^\/\/[^\n]*\n?");
             if (commentMatch is { Success: true, Index: 0 })
             {
                 input = input.Substring(commentMatch.Length);
@@ -75,6 +76,7 @@ public static class Lexer
         Type,
         Input,
         Print,
+        View,
         Loop,
         If,
         Else,

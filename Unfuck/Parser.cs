@@ -49,6 +49,10 @@ public class Parser
                 Print print = ParsePrint();
                 Eat(Lexer.TokenType.Semicolon);
                 return print;
+            case Lexer.TokenType.View:
+                View view = ParseView();
+                Eat(Lexer.TokenType.Semicolon);
+                return view;
             default:
                 Eat(Lexer.TokenType.Type);
                 return null!;
@@ -115,6 +119,15 @@ public class Parser
         Expression expression = Expression.ConstantFold(ParseExpression());
         Eat(Lexer.TokenType.RParen);
         return new Print(expression);
+    }
+
+    private View ParseView()
+    {
+        Eat(Lexer.TokenType.View);
+        Eat(Lexer.TokenType.LParen);
+        Expression expression = Expression.ConstantFold(ParseExpression());
+        Eat(Lexer.TokenType.RParen);
+        return new View(expression);
     }
 
     private Condition ParseCondition()
