@@ -1,0 +1,10 @@
+int a = 0;
+int b = 1;
+
+loop(1000) {
+    int c = b;
+    b = b + a;
+    a = c;
+}
+
+print(b);
