@@ -1,22 +1,523 @@
+using System.Linq.Expressions;
 using brainfuck_transpiler.Unfuck.AST;
+using brainfuck_transpiler.Utils;
+using BinaryExpression = brainfuck_transpiler.Unfuck.AST.BinaryExpression;
+using Expression = brainfuck_transpiler.Unfuck.AST.Expression;
 
 namespace brainfuck_transpiler.Unfuck;
 
 public class Transpiler
 {
-    public string BFCode = "";
+    public const int HEAP_START = 1 << 4;
+    private const int MAX_STACK_SIZE = HEAP_START - 5;
+
+    private string BFCode = "";
+    private int stackPointer;
+    private Stack<int> loopStack = new();
+    private int heapPointer = HEAP_START;
     
-    public Transpiler()
+    private Dictionary<string, int> pointers = new();
+    private Dictionary<string, int> pointerSizes = new();
+    private Dictionary<string, DataType> pointerTypes = new();
+
+    private Stack<SymbolTable> symbolTableStack = new([new SymbolTable()]);
+    private SymbolTable topScope => symbolTableStack.Peek();
+    private int identifierIndex = 0;
+    
+    public bool Debug = false;
+
+    public Transpiler(bool debug = false)
     {
+        Debug = debug;
     }
 
-    public void GenerateString(string text)
+    public void CompileStatement(Statement statement)
     {
-        foreach (char c in text)
+        if (statement is Declaration declaration)
         {
-            BFCode += CreateNumber((byte)c);
-            BFCode += ".[-]";
+            CompileDeclaration(declaration);
+            return;
         }
+
+        if (statement is Assignment assignment)
+        {
+            CompileAssignment(assignment);
+            return;
+        }
+
+        if (statement is Print printStatement)
+        {
+            CompilePrint(printStatement);
+            return;
+        }
+    }
+    
+    public void CompileDeclaration(Declaration declaration)
+    {
+        string id = declaration.Identifier;
+        (string location, DataType type) = CompileExpression(declaration.Expression);
+
+        if (declaration.Type != type)
+        {
+            throw new TranspilerException("Cannot assign expression of type " + type + " to variable of type " + declaration.Type + "!");
+        }
+        
+        topScope.Variables.Add(id, new SymbolTable.Variable(id, type, location));
+    }
+
+    public void CompileAssignment(Assignment assignment)
+    {
+        string id = assignment.Identifier;
+        if (!topScope.TryGetVariable(id, out var variable))
+        {
+            throw new TranspilerException("Variable '" + id + "' has not been declared!");
+        }
+
+        (string location, DataType type) = CompileExpression(assignment.Expression);
+
+        if (variable.Type != type)
+        {
+            throw new TranspilerException("Cannot assign expression of type " + type + " to variable of type " + variable.Type + "!");
+        }
+        
+        variable.Location = location;
+    }
+
+    public void CompilePrint(Print print)
+    {
+        (string location, DataType type) = CompileExpression(print.Expression);
+
+        if (type == DataType.Integer)
+        {
+            LoadMemSafe(location);
+            PrintPopByte();
+        }
+        else
+        {
+            PrintString(location);
+        }
+    }
+
+    public (string, DataType) CompileExpression(Expression expression)
+    {
+        (string, DataType)? expressionResult = CompileInnerExpression(expression, true);
+        if (!expressionResult.HasValue)
+        {
+            throw new TranspilerException("Failed to compile expression!");
+        }
+        
+        return expressionResult.Value;
+    }
+
+    public (string, DataType)? CompileInnerExpression(Expression expression, bool topLevel = false)
+    {
+        if (expression is IntegerLiteral intLiteral)
+        {
+            if (intLiteral.Value > 255 || intLiteral.Value < 0)
+            {
+                Console.Error.WriteLine("WARN: Expression includes literal outside of range [0, 255]. The value will be clamped `value = literal (mod 256)`");
+            }
+
+            byte value = (byte)NumberUtils.SafeMod(intLiteral.Value, 256);
+            if (topLevel)
+            {
+                string id = GenerateIdentifier(DataType.Integer);
+                StoreMem(id, value);
+                return (id, DataType.Integer);
+            }
+
+            PushStack(value);
+            return null;
+        }
+
+        if (expression is StringLiteral stringLiteral)
+        {
+            if (!topLevel)
+            {
+                throw new TranspilerException("String literals must be at the top level of an expression!");
+            }
+            string id = GenerateIdentifier(DataType.String);
+            StoreString(id, stringLiteral.Value);
+            return (id, DataType.String);
+        }
+
+        if (expression is BinaryExpression binaryExpression)
+        {
+            CompileInnerExpression(binaryExpression.Left);
+            CompileInnerExpression(binaryExpression.Right);
+            switch (binaryExpression.Op)
+            {
+                case BinaryExpression.Operator.Add:
+                    Add();
+                    break;
+                case BinaryExpression.Operator.Sub:
+                    Sub();
+                    break;
+                case BinaryExpression.Operator.Mul:
+                    Multiply();
+                    break;
+                case BinaryExpression.Operator.Div:
+                    Divide();
+                    break;
+            }
+
+            if (topLevel)
+            {
+                string id = GenerateIdentifier(DataType.Integer);
+                StorePop(id);
+                return (id, DataType.Integer);
+            }
+            return null;
+        }
+
+        if (expression is Variable variableNode)
+        {
+            SymbolTable.Variable? optionalVariable = topScope.GetVariable(variableNode.Identifier);
+            if (!optionalVariable.HasValue)
+            {
+                throw new TranspilerException("Variable \"" + variableNode.Identifier + "\" was used before being defined!");
+            }
+            SymbolTable.Variable variable = optionalVariable.Value;
+
+            if (variable.Location == null)
+            {
+                throw new TranspilerException("Variable \"" + variableNode.Identifier + "\" was used before being initialized!");
+            }
+
+            if (topLevel)
+            {
+                if (variable.Type == DataType.String)
+                {
+                    return (variable.Location, DataType.String);
+                }
+
+                LoadMemSafe(variable.Location);
+                string id = GenerateIdentifier(DataType.Integer);
+                StorePop(id);
+                return (id, DataType.Integer);
+            }
+
+            if (variable.Type == DataType.String)
+            {
+                throw new TranspilerException("String variables must be at the top level of an expression!");
+            }
+            
+            LoadMem(variable.Location);
+            DuplicateStack();
+            StorePop(variable.Location);
+            return null;
+        }
+
+        if (topLevel)
+        {
+            throw new TranspilerException("Failed to compile expression!");
+        }
+        return null;
+    }
+
+    public void PushStack(byte number)
+    {
+        BFCode += CreateNumber(number);
+        if(Debug)
+            BFCode += "push\n";
+        IncrementStackPointer();
+    }
+
+    public void Pop(bool clear = false)
+    {
+        if (stackPointer < 1)
+        {
+            throw new StackException("Stack is too small!");
+        }
+
+        BFCode += "<";
+        if (clear)
+        {
+            BFCode += "[-]";
+        }
+
+        stackPointer--;
+    }
+
+    public void DuplicateStack()
+    {
+        Pop();
+        BFCode += "[->+>+<<]>>[-<<+>>]";
+        if (Debug)
+            BFCode += "dup\n";
+        IncrementStackPointer(2);
+    }
+
+    public void Add()
+    {
+        Pop();
+        Pop();
+        BFCode += ">[-<+>]";
+        if (Debug) BFCode += "add\n";
+        IncrementStackPointer();
+    }
+
+    public void Sub()
+    {
+        Pop();
+        Pop();
+        BFCode += ">[-<->]";
+        if (Debug) BFCode += "sub\n";
+        IncrementStackPointer();
+    }
+
+    public void Multiply()
+    {
+        Pop();
+        Pop();
+        BFCode += "[>[->+>+<<]>>[-<<+>>]<<<-]>>[-<<+>>]<[-]";
+        if (Debug) BFCode += "mul\n";
+        IncrementStackPointer();
+    }
+
+    public void Divide()
+    {
+        Pop();
+        Pop();
+        BFCode += "[>[->+>+<<]>>[-<<+>>]>+<<[-<<->>]<<]>>>>[-<<<<+>>>>]<<<[-]";
+        if (Debug) BFCode += "div\n";
+        IncrementStackPointer();
+    }
+
+    public void Loop()
+    {
+        Pop();
+        IncrementStackPointer();
+        loopStack.Push(stackPointer);
+        BFCode += "[->";
+        if (Debug) BFCode += "loop\n";
+    }
+
+    public void EndLoop()
+    {
+        if (loopStack.Count == 0)
+        {
+            throw new StackException("No loop was opened!");
+        }
+
+        if (loopStack.Pop() != stackPointer)
+        {
+            throw new StackException("Stack must be returned to base loop state!");
+        }
+
+        BFCode += "<]";
+        if(Debug) BFCode += "endloop\n";
+        stackPointer--;
+    }
+
+    private void IncrementStackPointer(int increment = 1)
+    {
+        if (stackPointer + increment > MAX_STACK_SIZE)
+        {
+            throw new StackException("Stack is out of memory!");
+        }
+        stackPointer += increment;
+    }
+
+    public void StorePop(string identifier)
+    {
+        int pointer = pointers.GetValueOrDefault(identifier, heapPointer);
+        if (pointerTypes.TryGetValue(identifier, out var pointerType))
+        {
+            if (pointerType == DataType.String)
+            {
+                throw new TranspilerException("Cannot store integer in string variable!");
+            }
+        }
+        Pop();
+        int distanceToHeap = pointer - stackPointer;
+        string moveToHeap = ">".Repeat(distanceToHeap);
+        string moveBack =  "<".Repeat(distanceToHeap);
+        BFCode += "[-" + moveToHeap + "+" + moveBack + "]";
+        if (Debug) BFCode += "storePop("+ identifier + ")\n";
+        if (!pointers.ContainsKey(identifier))
+        {
+            pointers[identifier] = pointer;
+            pointerSizes[identifier] = 1;
+            pointerTypes[identifier] = DataType.Integer;
+            heapPointer++;
+        }
+    }
+
+    public void StoreMem(string identifier, byte value)
+    {
+        PushStack(value);
+        StorePop(identifier);
+    }
+    
+    public void StoreString(string identifier, string value)
+    {
+        int pointer;
+        if (pointers.TryGetValue(identifier, out var storedPointer))
+        {
+            pointer = storedPointer;
+            if (pointerTypes[identifier] != DataType.String)
+            {
+                throw new TranspilerException("Cannot store string in integer variable!");
+            }
+            if (pointerSizes[identifier] < value.Length)
+            {
+                pointerSizes.Remove(identifier);
+                pointer = heapPointer;
+            }
+        }
+        else
+        {
+            pointer = heapPointer;
+        }
+
+        bool additionToHeap = pointer == heapPointer;
+        
+        int distanceToHeap = pointer - stackPointer;
+        string moveToHeap = ">".Repeat(distanceToHeap);
+        BFCode += moveToHeap;
+        
+        // Add all but the last character
+        for (int i = 0; i < value.Length - 1; i++)
+        {
+            char c = value[i];
+            BFCode += CreateNumber((byte)c);
+        }
+
+        // Example: storing "blue"
+        // start:
+        // | 0 | 0 | 0 | 0 | 0 |
+        //   ^ 
+        // heapPtr
+        // & ptr
+        // & bfPtr
+        
+        // before last char
+        // | b | l | u | 0 | 0 |
+        //   ^           ^   ^ 
+        //  ptr          | heapPrt
+        //             bfPtr
+        
+        // after:
+        // | b | l | u | e | 0 |
+        //   ^           ^   ^
+        //  ptr          | heapPtr
+        //             bfPtr
+        if (additionToHeap)
+        {
+            heapPointer += value.Length;
+        }
+        
+        // Move to the end of the heap to add create the last character
+        int lastCharToHeap = heapPointer - pointer - (value.Length - 1);
+        if (!additionToHeap)
+        {
+            BFCode += ">".Repeat(lastCharToHeap);
+        }
+        BFCode += CreateNumber((byte)value[^1]) + "<";
+        if (!additionToHeap)
+        {
+            BFCode += "[-" + "<".Repeat(lastCharToHeap) + "+" + ">".Repeat(lastCharToHeap) + "]" +
+                      "<".Repeat(lastCharToHeap);
+        }
+
+        BFCode += "<".Repeat(distanceToHeap + value.Length - 1);
+        if(Debug) BFCode += "storeString(" + identifier + ")\n";
+        pointers[identifier] = pointer;
+        pointerSizes[identifier] = value.Length;
+        pointerTypes[identifier] = DataType.String;
+    }
+
+    public void LoadMem(string identifier, bool clearPointer = true)
+    {
+        if (!pointers.TryGetValue(identifier, out var pointer))
+        {
+            throw new TranspilerException("No such identifier: " + identifier);
+        }
+
+        DataType pointerType = pointerTypes[identifier];
+        if (pointerType == DataType.String)
+        {
+            throw new TranspilerException("Cannot load string variable on to stack!");
+        }
+        
+        int distanceToHeap = pointer - stackPointer;
+        string moveToHeap = ">".Repeat(distanceToHeap);
+        string moveBack =  "<".Repeat(distanceToHeap);
+        BFCode += moveToHeap;
+        BFCode += "[-" + moveBack + "+" + moveToHeap + "]";
+        BFCode += "<".Repeat(distanceToHeap - 1);
+        if(Debug) BFCode += "loadmem(" + identifier + ")\n";
+
+        if (clearPointer)
+        {
+            if (heapPointer == pointer + 1)
+            {
+                heapPointer--;
+            }
+            pointers.Remove(identifier);
+            pointerSizes.Remove(identifier);
+            pointerTypes.Remove(identifier);
+        }
+        IncrementStackPointer();
+    }
+
+    public void LoadMemSafe(string identifier)
+    {
+        LoadMem(identifier, false);
+        DuplicateStack();
+        StorePop(identifier);
+    }
+    public void PrintPopByte()
+    {
+        Pop();
+        BFCode += ".[-]";
+        if (Debug) BFCode += "printpop\n";
+    }
+
+    public void PrintString(string identifier)
+    {
+        if (!pointers.TryGetValue(identifier, out var pointer))
+        {
+            throw new TranspilerException("No such identifier: " + identifier);
+        }
+        
+        DataType pointerType = pointerTypes[identifier];
+        if (pointerType != DataType.String)
+        {
+            throw new TranspilerException("Identifier points to integer not string!");
+        }
+
+        int stringLen = pointerSizes[identifier];
+        
+        int distanceToHeap = pointer - stackPointer;
+        string moveToHeap = ">".Repeat(distanceToHeap);
+        
+        BFCode += moveToHeap;
+        BFCode += ".>".Repeat(stringLen);
+        BFCode += "<".Repeat(stringLen + distanceToHeap);
+        
+        if(Debug) BFCode += "printstring(" + identifier + ")\n";
+    }
+
+    public string GenerateIdentifier(DataType dataType)
+    {
+        return "_" + dataType switch
+        {
+            DataType.String => "s",
+            DataType.Integer => "i",
+            _ => "x"
+        } + symbolTableStack.Count + "_" + identifierIndex++;
+    }
+
+    public string GetCode()
+    {
+        if (loopStack.Count != 0)
+        {
+            throw new Exception("Loop stack is not empty!");
+        }
+
+        return BFCode;
     }
 
     private string CreateNumber(byte number)
@@ -29,7 +530,7 @@ public class Transpiler
         numberGen += new String('+', nearestSquare);
         numberGen += "[<";
         numberGen += new String('+', nearestSquare);
-        numberGen += ">-]<";
+        numberGen += ">-]";
         return numberGen;
     }
 }

@@ -1,4 +1,4 @@
-namespace brainfuck_transpiler;
+namespace brainfuck_transpiler.Utils;
 
 public static class FileUtils
 {

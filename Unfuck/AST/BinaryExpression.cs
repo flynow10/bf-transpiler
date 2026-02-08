@@ -4,7 +4,7 @@ public class BinaryExpression(Expression left, BinaryExpression.Operator op, Exp
     : Expression
 {
     public Expression Left = left;
-    Operator op = op;
+    public Operator Op = op;
     public Expression Right = right;
 
     public enum Operator
@@ -17,17 +17,17 @@ public class BinaryExpression(Expression left, BinaryExpression.Operator op, Exp
 
     public override void PrintTree(int indent)
     {
-        Console.WriteLine($"{GetIndent(indent)}BinOp({op}) {{");
+        Console.WriteLine($"{GetIndent(indent)}BinOp({Op}) {{");
         Left.PrintTree(indent + 1);
         Right.PrintTree(indent + 1);
         Console.WriteLine($"{GetIndent(indent)}}}");
     }
 
-    public bool IsAddition() => op == Operator.Add;
+    public bool IsAddition() => Op == Operator.Add;
 
     public int Evalute(int left, int right)
     {
-        switch (op)
+        switch (Op)
         {
             case Operator.Add:
                 return left + right;

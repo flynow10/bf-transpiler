@@ -5,7 +5,7 @@ namespace brainfuck_transpiler.Unfuck;
 public class Parser
 {
     private Lexer.Token[] tokens;
-    private int tokenIndex = 0;
+    private int tokenIndex;
     
     private Lexer.Token CurrentToken => tokens[tokenIndex];
     
@@ -60,7 +60,7 @@ public class Parser
         Lexer.Token type = Eat(Lexer.TokenType.Type);
         Lexer.Token identifier = Eat(Lexer.TokenType.ID);
         Eat(Lexer.TokenType.Assignment);
-        Expression expression = ParseExpression();
+        Expression expression = Expression.ConstantFold(ParseExpression());
         DataType dataType = type.Value switch
         {
             "string" => DataType.String,
@@ -74,7 +74,7 @@ public class Parser
     {
         Lexer.Token identifier = Eat(Lexer.TokenType.ID);
         Eat(Lexer.TokenType.Assignment);
-        Expression expression = ParseExpression();
+        Expression expression = Expression.ConstantFold(ParseExpression());
         return new Assignment(identifier.Value, expression);
     }
 
@@ -82,7 +82,7 @@ public class Parser
     {
         Eat(Lexer.TokenType.Loop);
         Eat(Lexer.TokenType.LParen);
-        Expression loopCount = ParseExpression();
+        Expression loopCount = Expression.ConstantFold(ParseExpression());
         Eat(Lexer.TokenType.RParen);
         Eat(Lexer.TokenType.LBracket);
         Block block = ParseBlock();
@@ -112,16 +112,16 @@ public class Parser
     {
         Eat(Lexer.TokenType.Print);
         Eat(Lexer.TokenType.LParen);
-        Expression expression = ParseExpression();
+        Expression expression = Expression.ConstantFold(ParseExpression());
         Eat(Lexer.TokenType.RParen);
         return new Print(expression);
     }
 
     private Condition ParseCondition()
     {
-        Expression lhs = ParseExpression();
+        Expression lhs = Expression.ConstantFold(ParseExpression());
         Lexer.Token comparison = Eat(Lexer.TokenType.Equal, Lexer.TokenType.NotEqual);
-        Expression rhs = ParseExpression();
+        Expression rhs = Expression.ConstantFold(ParseExpression());
         ComparisonType comparisonType = comparison.Value switch
         {
             "==" => ComparisonType.Equal,
