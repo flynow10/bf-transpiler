@@ -18,10 +18,6 @@ Block block = parser.Parse();
 
 Transpiler tp = new Transpiler(true);
 
-// tp.PushStack(6);
-// tp.PushStack(10);
-// tp.Divide();
-
 tp.CompileBlock(block);
 
 string bfCode = tp.GetCode();

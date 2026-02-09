@@ -300,7 +300,8 @@ public class Transpiler
             {
                 if (variable.Type == DataType.String)
                 {
-                    return (variable.Location, DataType.String);
+                    string strLocation = CopyString(variable.Location);
+                    return (strLocation, DataType.String);
                 }
 
                 LoadMemSafe(variable.Location);
@@ -768,10 +769,49 @@ public class Transpiler
         string moveToHeap = ">".Repeat(distanceToHeap);
         
         BFCode += moveToHeap;
-        BFCode += ".>".Repeat(stringLen);
+        BFCode += ".[-]>".Repeat(stringLen);
         BFCode += "<".Repeat(stringLen + distanceToHeap);
         
+        RemovePointer(identifier);
+        
         if(Debug) BFCode += "printstring(" + identifier + ")\n";
+    }
+
+    public string CopyString(string source)
+    {
+        if (!pointers.TryGetValue(source, out var sourcePointer))
+        {
+            throw new TranspilerException("No such identifier: " + source);
+        }
+
+        if (pointerTypes[source] != DataType.String)
+        {
+            throw new TranspilerException("Cannot copy non string object!");
+        }
+        
+        int sourceSize = pointerSizes[source];
+        
+        int destinationPointer = heapPointer;
+
+        int distanceToHeap = sourcePointer - stackPointer;
+        int distanceToDestination = destinationPointer - sourcePointer;
+        string toSource = "<".Repeat(distanceToDestination);
+        string toDestination = ">".Repeat(distanceToDestination);
+        BFCode += ">".Repeat(distanceToHeap);
+        BFCode += ("[-" + toDestination + "+>+<" + toSource + "]" + toDestination + ">[-<" + toSource + "+>" + toDestination + "]" + toSource).Repeat(sourceSize);
+        BFCode += "<".Repeat(distanceToHeap + sourceSize);
+        
+        if(Debug) BFCode += "copystr(" + sourcePointer + ")\n";
+        
+        heapPointer += sourceSize;
+        
+        string destination = GenerateIdentifier(DataType.String);
+        
+        pointers[destination] = destinationPointer;
+        pointerSizes[destination] = sourceSize;
+        pointerTypes[destination] = DataType.String;
+
+        return destination;
     }
 
     public string GenerateIdentifier(DataType dataType)
