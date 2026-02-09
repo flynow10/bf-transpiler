@@ -35,6 +35,11 @@ int ParseOption(string argument, int index, string[] args)
         return index + 1;
     }
 
+    if (inputFile != null)
+    {
+        Console.WriteLine("Unrecognized option \"" + argument + "\"");
+        Environment.Exit(0);
+    }
     inputFile = args[index];
     return index + 1;
 }
