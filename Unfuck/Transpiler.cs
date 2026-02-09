@@ -397,9 +397,11 @@ public class Transpiler
 
     public void Divide()
     {
+        EnsureCapacity(2);
+        BFCode += "+";
         Pop();
         Pop();
-        BFCode += "[>[->+>+<<]>>[-<<+>>]>+<<[-<<->>]<<]>>>>[-<<<<+>>>>]<<<[-]";
+        BFCode += "[->-[>+>>]>[[-<+>]+>+>>]<<<<<]>[-]>[-]>[-<<<+>>>]<<";
         if (Debug) BFCode += "div\n";
         IncrementStackPointer();
     }
