@@ -237,8 +237,9 @@ public class BrainfuckParser
 
     private string FormatCode(string text)
     {
+        string noShebang = Regex.Replace(text, @"\#\![^\n]+\n", "");
         return Regex.Replace(
-            text,
+            noShebang,
             @"[^\[\]\+\-\,\.<>\n]",
             "",
             RegexOptions.Multiline | RegexOptions.IgnoreCase

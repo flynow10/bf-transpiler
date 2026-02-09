@@ -91,6 +91,12 @@ else
 
 if (outputFile != null)
 {
+    if (!execute)
+    {
+        outputText =
+            "#!/Users/natewagner/Code/MiniProjects/brainfuck-transpiler/bin/Debug/net9.0/brainfuck-transpiler -b\n" +
+            outputText;
+    }
     FileUtils.SaveFile(outputFile, outputText);
 }
 else
