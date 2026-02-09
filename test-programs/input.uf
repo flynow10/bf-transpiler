@@ -1,6 +1,6 @@
-string value = input(1); // Read one character from input
+int value = input(); // Read one character from input
 
-if(value[0] == "0") {
+if(value == 32) {
     print("Success");
 } else {
     print("Failure");

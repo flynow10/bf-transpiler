@@ -16,7 +16,7 @@ Parser parser = new Parser(tokens);
 Block block = parser.Parse();
 // block.PrintTree(0);
 
-Transpiler tp = new Transpiler(true);
+Transpiler tp = new Transpiler(false);
 
 tp.CompileBlock(block);
 
@@ -24,7 +24,7 @@ string bfCode = tp.GetCode();
 
 Console.WriteLine(bfCode);
 
-BrainfuckParser bfParser = new BrainfuckParser(false);
+BrainfuckParser bfParser = new BrainfuckParser(Console.OpenStandardInput(), false);
 
 bfParser.LoadCode(bfCode);
 

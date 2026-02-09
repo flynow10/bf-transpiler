@@ -1,0 +1,19 @@
+int hiddenNumber = 10;
+int yourNumber1 = input();
+int yourNumber2 = input();
+
+if(yourNumber2 == 0) {
+    yourNumber2 = yourNumber1;
+    yourNumber1 = 48;
+}
+
+yourNumber1 = yourNumber1 - 48;
+yourNumber2 = yourNumber2 - 48;
+
+int value = yourNumber1 * 10 + yourNumber2;
+
+if(hiddenNumber == value) {
+    print("You guessed the number!");
+} else {
+    print("Oops not quite!");
+}

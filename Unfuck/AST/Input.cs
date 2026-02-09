@@ -1,8 +1,8 @@
 namespace brainfuck_transpiler.Unfuck.AST;
 
-public class Input(Expression numReads) : Expression
+public class Input(Expression? numReads = null) : Expression
 {
-    public Expression NumReads = numReads;
+    public Expression? NumReads = numReads;
     public override void PrintTree(int indent)
     {
         Console.WriteLine($"{GetIndent(indent)}Input {{");

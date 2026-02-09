@@ -12,15 +12,19 @@ public class BrainfuckParser
 
     private string code;
     private int codePointer;
-    public bool Debug;
 
     private Dictionary<int, int> forwardLoops = new();
     private Dictionary<int, int> reverseLoops = new();
+    
+    private Stream inputStream;
+    
+    public bool Debug;
 
-    public BrainfuckParser(bool debug = false)
+    public BrainfuckParser(Stream inputStream, bool debug = false)
     {
         Debug = debug;
         code = string.Empty;
+        this.inputStream = inputStream;
     }
 
     public string Execute(bool resetMem = true)
@@ -102,6 +106,7 @@ public class BrainfuckParser
             case '.':
                 return PrintChar();
             case ',':
+                ReadInput();
                 break;
             case '\n':
                 codePointer++;
@@ -194,6 +199,19 @@ public class BrainfuckParser
         string printChar = ((char)GetMemory()).ToString();
         codePointer++;
         return printChar;
+    }
+
+    private void ReadInput()
+    {
+        if (inputStream.CanRead)
+        {
+            memory[memPointer] = (byte)inputStream.ReadByte();
+            codePointer++;
+        }
+        else
+        {
+            throw new BrainfuckException("Input stream is not readable!");
+        }
     }
 
     private void ResetMemory()

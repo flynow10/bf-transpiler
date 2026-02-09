@@ -232,9 +232,9 @@ public class Parser
     {
         Eat(Lexer.TokenType.Input);
         Eat(Lexer.TokenType.LParen);
-        Expression numReads = ParseExpression();
+        // Expression numReads = ParseExpression();
         Eat(Lexer.TokenType.RParen);
-        return new Input(numReads);
+        return new Input();
     }
 
     private Lexer.Token Eat(params Lexer.TokenType[] types)

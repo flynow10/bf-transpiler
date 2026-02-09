@@ -319,6 +319,31 @@ public class Transpiler
             return null;
         }
 
+        if (expression is Input input)
+        {
+            // if (input.NumReads != null)
+            // {
+            //     (string location, DataType type) = CompileExpression(input.NumReads);
+            //     if (type != DataType.Integer)
+            //     {
+            //         throw new TranspilerException("Number of bytes to reed must be an must be integer!");
+            //     }
+            //     
+            //     LoadMem(location);
+            //     Loop();
+            //     ReadInput();
+            //     
+            // }
+            ReadInput();
+            if (topLevel)
+            {
+                string id = GenerateIdentifier(DataType.Integer);
+                StorePop(id);
+                return (id, DataType.Integer);
+            }
+            return null;
+        }
+
         if (topLevel)
         {
             throw new TranspilerException("Failed to compile expression!");
@@ -404,6 +429,13 @@ public class Transpiler
         Pop();
         BFCode += "[->-[>+>>]>[[-<+>]+>+>>]<<<<<]>[-]>[-]>[-<<<+>>>]<<";
         if (Debug) BFCode += "div\n";
+        IncrementStackPointer();
+    }
+
+    public void ReadInput()
+    {
+        BFCode += ",>";
+        if(Debug) BFCode += "input\n";
         IncrementStackPointer();
     }
 
@@ -630,6 +662,8 @@ public class Transpiler
         pointerSizes[identifier] = value.Length;
         pointerTypes[identifier] = DataType.String;
     }
+    
+    
 
     public void LoadMem(string identifier, bool clearPointer = true)
     {
