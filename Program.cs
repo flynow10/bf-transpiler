@@ -23,7 +23,7 @@ int ParseOption(string argument, int index, string[] args)
         return index + 1;
     }
 
-    if (argument == "--stack")
+    if (argument == "-s")
     {
         Transpiler.HeapStart = int.Parse(args[index + 1]);
         return index + 2;
@@ -57,7 +57,7 @@ if (i == 0)
     Console.WriteLine("  -o <outputfile>  saves output to a file instead of printing to stdout");
     Console.WriteLine("  -b               treats the input file as brainfuck code instead of unfuck");
     Console.WriteLine("  -d               enables debugging output");
-    Console.WriteLine("  --stack <size>   sets the maximum stack size");
+    Console.WriteLine("  -s <size>        sets the maximum stack size");
     return 0;
 }
 
