@@ -7,14 +7,14 @@ namespace brainfuck_transpiler.Unfuck;
 
 public class Transpiler
 {
-    public const int HEAP_START = 1 << 4;
-    private const int MAX_STACK_SIZE = HEAP_START - 5;
+    public static int HeapStart = 1 << 4;
+    private int maxStackSize => HeapStart - 5;
 
     private string BFCode = "";
     private int stackPointer;
     private Stack<int> loopStack = new();
     private Stack<int> conditionalStack = new();
-    private int heapPointer = HEAP_START;
+    private int heapPointer = HeapStart;
     
     private Dictionary<string, int> pointers = new();
     private Dictionary<string, int> pointerSizes = new();
@@ -39,7 +39,7 @@ public class Transpiler
         }
     }
 
-    public void CompileStatement(Statement statement)
+    private void CompileStatement(Statement statement)
     {
         if (statement is Declaration declaration)
         {
@@ -77,8 +77,8 @@ public class Transpiler
             return;
         }
     }
-    
-    public void CompileDeclaration(Declaration declaration)
+
+    private void CompileDeclaration(Declaration declaration)
     {
         string id = declaration.Identifier;
 
@@ -97,7 +97,7 @@ public class Transpiler
         topScope.Variables.Add(id, new SymbolTable.Variable(id, type, location));
     }
 
-    public void CompileAssignment(Assignment assignment)
+    private void CompileAssignment(Assignment assignment)
     {
         string id = assignment.Identifier;
         if (!topScope.TryGetVariable(id, out var variable))
@@ -122,7 +122,7 @@ public class Transpiler
         }
     }
 
-    public void CompilePrint(Print print)
+    private void CompilePrint(Print print)
     {
         (string location, DataType type) = CompileExpression(print.Expression);
 
@@ -137,7 +137,7 @@ public class Transpiler
         }
     }
 
-    public void CompileView(View view)
+    private void CompileView(View view)
     {
         (string location, DataType type) = CompileExpression(view.Expression);
 
@@ -150,7 +150,7 @@ public class Transpiler
         PrintPopInteger();
     }
 
-    public void CompileLoop(Loop loop)
+    private void CompileLoop(Loop loop)
     {
         (string location, DataType type) = CompileExpression(loop.Expression);
 
@@ -167,7 +167,7 @@ public class Transpiler
         EndLoop();
     }
 
-    public void CompileConditional(Conditional conditional)
+    private void CompileConditional(Conditional conditional)
     {
         CompileCondition(conditional.Condition);
         IfTrue();
@@ -188,7 +188,7 @@ public class Transpiler
         }
     }
 
-    public void CompileCondition(Condition condition)
+    private void CompileCondition(Condition condition)
     {
         (string lhsLocation, DataType lhsType) = CompileExpression(condition.LHS);
         (string rhsLocation, DataType rhsType) = CompileExpression(condition.RHS);
@@ -210,7 +210,7 @@ public class Transpiler
         }
     }
 
-    public (string, DataType) CompileExpression(Expression expression)
+    private (string, DataType) CompileExpression(Expression expression)
     {
         (string, DataType)? expressionResult = CompileInnerExpression(expression, true);
         if (!expressionResult.HasValue)
@@ -221,7 +221,7 @@ public class Transpiler
         return expressionResult.Value;
     }
 
-    public (string, DataType)? CompileInnerExpression(Expression expression, bool topLevel = false)
+    private (string, DataType)? CompileInnerExpression(Expression expression, bool topLevel = false)
     {
         if (expression is IntegerLiteral intLiteral)
         {
@@ -319,21 +319,8 @@ public class Transpiler
             return null;
         }
 
-        if (expression is Input input)
+        if (expression is Input)
         {
-            // if (input.NumReads != null)
-            // {
-            //     (string location, DataType type) = CompileExpression(input.NumReads);
-            //     if (type != DataType.Integer)
-            //     {
-            //         throw new TranspilerException("Number of bytes to reed must be an must be integer!");
-            //     }
-            //     
-            //     LoadMem(location);
-            //     Loop();
-            //     ReadInput();
-            //     
-            // }
             ReadInput();
             if (topLevel)
             {
@@ -351,7 +338,7 @@ public class Transpiler
         return null;
     }
 
-    public void PopScope()
+    private void PopScope()
     {
         SymbolTable table = symbolTableStack.Pop();
         foreach (var symbol in table.Variables)
@@ -361,7 +348,7 @@ public class Transpiler
         }
     }
 
-    public void PushStack(byte number)
+    private void PushStack(byte number)
     {
         BFCode += CreateNumber(number);
         if(Debug)
@@ -369,7 +356,7 @@ public class Transpiler
         IncrementStackPointer();
     }
 
-    public void Pop(bool clear = false)
+    private void Pop(bool clear = false)
     {
         if (stackPointer < 1)
         {
@@ -385,7 +372,7 @@ public class Transpiler
         stackPointer--;
     }
 
-    public void DuplicateStack()
+    private void DuplicateStack()
     {
         Pop();
         BFCode += "[->+>+<<]>>[-<<+>>]";
@@ -394,7 +381,7 @@ public class Transpiler
         IncrementStackPointer(2);
     }
 
-    public void Add()
+    private void Add()
     {
         Pop();
         Pop();
@@ -403,7 +390,7 @@ public class Transpiler
         IncrementStackPointer();
     }
 
-    public void Sub()
+    private void Sub()
     {
         Pop();
         Pop();
@@ -412,7 +399,7 @@ public class Transpiler
         IncrementStackPointer();
     }
 
-    public void Multiply()
+    private void Multiply()
     {
         Pop();
         Pop();
@@ -421,7 +408,7 @@ public class Transpiler
         IncrementStackPointer();
     }
 
-    public void Divide()
+    private void Divide()
     {
         EnsureCapacity(2);
         BFCode += "+";
@@ -432,14 +419,14 @@ public class Transpiler
         IncrementStackPointer();
     }
 
-    public void ReadInput()
+    private void ReadInput()
     {
         BFCode += ",>";
         if(Debug) BFCode += "input\n";
         IncrementStackPointer();
     }
 
-    public void Loop()
+    private void Loop()
     {
         Pop();
         IncrementStackPointer();
@@ -448,7 +435,7 @@ public class Transpiler
         if (Debug) BFCode += "loop\n";
     }
 
-    public void EndLoop()
+    private void EndLoop()
     {
         if (loopStack.Count == 0)
         {
@@ -465,7 +452,7 @@ public class Transpiler
         stackPointer--;
     }
 
-    public void CompareEqual()
+    private void CompareEqual()
     {
         Pop();
         Pop();
@@ -474,7 +461,7 @@ public class Transpiler
         IncrementStackPointer();
     }
 
-    public void CompareNotEqual()
+    private void CompareNotEqual()
     {
         Pop();
         Pop();
@@ -483,7 +470,7 @@ public class Transpiler
         IncrementStackPointer();
     }
 
-    public void IfTrue()
+    private void IfTrue()
     {
         Pop();
         IncrementStackPointer(3);
@@ -492,7 +479,7 @@ public class Transpiler
         if (Debug) BFCode += "ift\n";
     }
 
-    public void EndIfTrue()
+    private void EndIfTrue()
     {
         if (conditionalStack.Count == 0)
         {
@@ -508,7 +495,7 @@ public class Transpiler
         if(Debug) BFCode += "endift\n";
     }
 
-    public void ElseIfTrue()
+    private void ElseIfTrue()
     {
         if (conditionalStack.Count == 0)
         {
@@ -524,7 +511,7 @@ public class Transpiler
         if(Debug) BFCode += "elseift\n";
     }
 
-    public void EndElseIfTrue()
+    private void EndElseIfTrue()
     {
         if (conditionalStack.Count == 0)
         {
@@ -549,12 +536,13 @@ public class Transpiler
 
     private void EnsureCapacity(int size)
     {
-        if (stackPointer + size > MAX_STACK_SIZE)
+        if (stackPointer + size > maxStackSize)
         {
             throw new StackException("Stack is out of memory!");
         }
     }
-    public void StorePop(string identifier)
+
+    private void StorePop(string identifier)
     {
         int pointer = pointers.GetValueOrDefault(identifier, heapPointer);
         if (pointerTypes.TryGetValue(identifier, out var pointerType))
@@ -579,13 +567,13 @@ public class Transpiler
         }
     }
 
-    public void StoreMem(string identifier, byte value)
+    private void StoreMem(string identifier, byte value)
     {
         PushStack(value);
         StorePop(identifier);
     }
-    
-    public void StoreString(string identifier, string value)
+
+    private void StoreString(string identifier, string value)
     {
         int pointer;
         if (pointers.TryGetValue(identifier, out var storedPointer))
@@ -662,10 +650,9 @@ public class Transpiler
         pointerSizes[identifier] = value.Length;
         pointerTypes[identifier] = DataType.String;
     }
-    
-    
 
-    public void LoadMem(string identifier, bool clearPointer = true)
+
+    private void LoadMem(string identifier, bool clearPointer = true)
     {
         if (!pointers.TryGetValue(identifier, out var pointer))
         {
@@ -693,14 +680,14 @@ public class Transpiler
         IncrementStackPointer();
     }
 
-    public void LoadMemSafe(string identifier)
+    private void LoadMemSafe(string identifier)
     {
         LoadMem(identifier, false);
         DuplicateStack();
         StorePop(identifier);
     }
 
-    public void MoveMemByte(string source, string destination)
+    private void MoveMemByte(string source, string destination)
     {
         if (!pointers.TryGetValue(source, out var sourcePointer))
         {
@@ -740,7 +727,7 @@ public class Transpiler
         RemovePointer(source);
     }
 
-    public void ClearPointer(string identifier)
+    private void ClearPointer(string identifier)
     {
         if (!pointers.TryGetValue(identifier, out var pointer))
         {
@@ -757,8 +744,8 @@ public class Transpiler
         
         RemovePointer(identifier);
     }
-    
-    public void RemovePointer(string identifier)
+
+    private void RemovePointer(string identifier)
     {
         int pointer = pointers[identifier];
         if (heapPointer == pointer + 1)
@@ -769,14 +756,15 @@ public class Transpiler
         pointerSizes.Remove(identifier);
         pointerTypes.Remove(identifier);
     }
-    public void PrintPopByte()
+
+    private void PrintPopByte()
     {
         Pop();
         BFCode += ".[-]";
         if (Debug) BFCode += "printpop\n";
     }
 
-    public void PrintPopInteger()
+    private void PrintPopInteger()
     {
         Pop();
         EnsureCapacity(6);
@@ -784,7 +772,7 @@ public class Transpiler
         if(Debug)  BFCode += "printint\n";
     }
 
-    public void PrintString(string identifier)
+    private void PrintString(string identifier)
     {
         if (!pointers.TryGetValue(identifier, out var pointer))
         {
@@ -811,7 +799,7 @@ public class Transpiler
         if(Debug) BFCode += "printstring(" + identifier + ")\n";
     }
 
-    public string CopyString(string source)
+    private string CopyString(string source)
     {
         if (!pointers.TryGetValue(source, out var sourcePointer))
         {
@@ -848,7 +836,7 @@ public class Transpiler
         return destination;
     }
 
-    public string GenerateIdentifier(DataType dataType)
+    private string GenerateIdentifier(DataType dataType)
     {
         return "_" + dataType switch
         {

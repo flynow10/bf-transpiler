@@ -20,11 +20,6 @@ public abstract class Expression : ASTNode
             }
         }
 
-        if (node is Input input)
-        {
-            input.NumReads = ConstantFold(input.NumReads);
-        }
-
         if (node is IndexExpression index)
         {
             index.Index = ConstantFold(index.Index);

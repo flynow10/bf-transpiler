@@ -3,31 +3,94 @@ using brainfuck_transpiler.Unfuck;
 using brainfuck_transpiler.Unfuck.AST;
 using brainfuck_transpiler.Utils;
 
-string codeFile = FileUtils.LoadFile(args[0]);
-// string testProgram = "int a = 65;\n" +
-//                      "loop(3) {" +
-//                      "  a = a + 1;\n" +
-//                      "  print(a);" +
-//                      "}";
-List<Lexer.Token> tokens = Lexer.Tokenize(codeFile);
-// Console.WriteLine(String.Join("\n", tokens.Select(t => t.Type.ToString())));
+string? outputFile = null;
+string? inputFile = null;
+bool debug = false;
+bool execute = false;
 
-Parser parser = new Parser(tokens);
-Block block = parser.Parse();
-// block.PrintTree(0);
+int ParseOption(string argument, int index, string[] args)
+{
+    
+    if (argument == "-o")
+    {
+        outputFile = args[index + 1];
+        return index + 2;
+    }
 
-Transpiler tp = new Transpiler(false);
+    if (argument == "-d")
+    {
+        debug = true;
+        return index + 1;
+    }
 
-tp.CompileBlock(block);
+    if (argument == "--stack")
+    {
+        Transpiler.HeapStart = int.Parse(args[index + 1]);
+        return index + 2;
+    }
 
-string bfCode = tp.GetCode();
+    if (argument == "-b")
+    {
+        execute = true;
+        return index + 1;
+    }
 
-Console.WriteLine(bfCode);
+    inputFile = args[index];
+    return index + 1;
+}
 
-BrainfuckParser bfParser = new BrainfuckParser(Console.OpenStandardInput(), false);
+int i = 0;
+while (i < args.Length)
+{
+    i = ParseOption(args[i], i, args);
+}
 
-bfParser.LoadCode(bfCode);
+if (i == 0)
+{
+    Console.WriteLine("Usage: unfuck <inputfile> [<options>]");
+    Console.WriteLine();
+    Console.WriteLine("  -o <outputfile>  saves output to a file instead of printing to stdout");
+    Console.WriteLine("  -b               treats the input file as brainfuck code instead of unfuck");
+    Console.WriteLine("  -d               enables debugging output");
+    Console.WriteLine("  --stack <size>   sets the maximum stack size");
+    return 0;
+}
 
-Console.WriteLine(bfParser.Execute());
-Console.WriteLine(bfParser.GetMemoryAsString(0, 11));
-Console.WriteLine(bfParser.GetMemoryAsString(Transpiler.HEAP_START, 11));
+if (inputFile == null)
+{
+    Console.WriteLine("No input file specified.");
+    return -1;
+}
+
+string codeFile = FileUtils.LoadFile(inputFile);
+string outputText;
+if (execute)
+{
+    BrainfuckParser bfParser = new BrainfuckParser(Console.OpenStandardInput(), debug);
+    bfParser.LoadCode(codeFile);
+    outputText = bfParser.Execute();
+}
+else
+{
+    List<Lexer.Token> tokens = Lexer.Tokenize(codeFile);
+
+    Parser parser = new Parser(tokens);
+    Block block = parser.Parse();
+
+    Transpiler tp = new Transpiler(debug);
+
+    tp.CompileBlock(block);
+
+    outputText = tp.GetCode();
+}
+
+if (outputFile != null)
+{
+    FileUtils.SaveFile(outputFile, outputText);
+}
+else
+{
+    Console.WriteLine(outputText);
+}
+
+return 0;

@@ -1,0 +1,7 @@
+int a = 5;
+int b = 3;
+view(10 / a);
+print(10);
+view(24/b);
+print(10);
+view(26/a);

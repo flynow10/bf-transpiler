@@ -21,4 +21,17 @@ public static class FileUtils
 
         return fileText;
     }
+
+    public static void SaveFile(string filePath, string text)
+    {
+        try
+        {
+            File.WriteAllText(filePath, text);
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine("Failed to write file " + filePath);
+            Console.WriteLine(e.Message);
+        }
+    }
 }

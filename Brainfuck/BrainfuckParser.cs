@@ -159,7 +159,7 @@ public class BrainfuckParser
         Console.WriteLine("Stack:");
         Console.WriteLine(GetMemoryAsString());
         Console.WriteLine("Heap:");
-        Console.WriteLine(GetMemoryAsString(Transpiler.HEAP_START));
+        Console.WriteLine(GetMemoryAsString(Transpiler.HeapStart));
         string[] lines = code.Split("\n");
         int length = lines[0].Length + 1;
         for (int i = 1; i < lines.Length; i++)
