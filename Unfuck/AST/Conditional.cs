@@ -2,33 +2,33 @@ namespace brainfuck_transpiler.Unfuck.AST;
 
 public class Conditional : Statement
 {
-    private Condition condition;
-    private Block trueBlock;
-    private Block? falseBlock;
+    public Condition Condition;
+    public Block TrueBlock;
+    public Block? FalseBlock;
 
     public Conditional(Condition condition, Block trueBlock)
     {
-        this.condition = condition;
-        this.trueBlock = trueBlock;
+        this.Condition = condition;
+        this.TrueBlock = trueBlock;
     }
 
     public Conditional(Condition condition, Block trueBlock, Block falseBlock)
     {
-        this.condition = condition;
-        this.trueBlock = trueBlock;
-        this.falseBlock = falseBlock;
+        this.Condition = condition;
+        this.TrueBlock = trueBlock;
+        this.FalseBlock = falseBlock;
     }
 
     public override void PrintTree(int indent)
     {
         Console.WriteLine($"{GetIndent(indent)}If cond{{");
-        condition.PrintTree(indent + 1);
+        Condition.PrintTree(indent + 1);
         Console.WriteLine($"{GetIndent(indent)}}}then{{");
-        trueBlock.PrintTree(indent + 1);
-        if (falseBlock != null)
+        TrueBlock.PrintTree(indent + 1);
+        if (FalseBlock != null)
         {
             Console.WriteLine($"{GetIndent(indent)}}}else{{");
-            falseBlock.PrintTree(indent + 1);
+            FalseBlock.PrintTree(indent + 1);
         }
         Console.WriteLine($"{GetIndent(indent)}}}");
     }

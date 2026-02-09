@@ -13,6 +13,7 @@ public class Transpiler
     private string BFCode = "";
     private int stackPointer;
     private Stack<int> loopStack = new();
+    private Stack<int> conditionalStack = new();
     private int heapPointer = HEAP_START;
     
     private Dictionary<string, int> pointers = new();
@@ -23,7 +24,7 @@ public class Transpiler
     private SymbolTable topScope => symbolTableStack.Peek();
     private int identifierIndex = 0;
     
-    public bool Debug = false;
+    public bool Debug;
 
     public Transpiler(bool debug = false)
     {
@@ -67,12 +68,25 @@ public class Transpiler
         if (statement is Loop loop)
         {
             CompileLoop(loop);
+            return;
+        }
+
+        if (statement is Conditional conditional)
+        {
+            CompileConditional(conditional);
+            return;
         }
     }
     
     public void CompileDeclaration(Declaration declaration)
     {
         string id = declaration.Identifier;
+
+        if (topScope.HasVariable(id))
+        {
+            throw new TranspilerException("Variable \"" + id + "\" is already declared!");
+        }
+        
         (string location, DataType type) = CompileExpression(declaration.Expression);
 
         if (declaration.Type != type)
@@ -151,6 +165,49 @@ public class Transpiler
         CompileBlock(loop.LoopBlock);
         PopScope();
         EndLoop();
+    }
+
+    public void CompileConditional(Conditional conditional)
+    {
+        CompileCondition(conditional.Condition);
+        IfTrue();
+        symbolTableStack.Push(new  SymbolTable(topScope));
+        CompileBlock(conditional.TrueBlock);
+        PopScope();
+        if (conditional.FalseBlock == null)
+        {
+            EndIfTrue();
+        }
+        else
+        {
+            ElseIfTrue();
+            symbolTableStack.Push(new SymbolTable(topScope));
+            CompileBlock(conditional.FalseBlock);
+            PopScope();
+            EndElseIfTrue();
+        }
+    }
+
+    public void CompileCondition(Condition condition)
+    {
+        (string lhsLocation, DataType lhsType) = CompileExpression(condition.LHS);
+        (string rhsLocation, DataType rhsType) = CompileExpression(condition.RHS);
+
+        if (lhsType != rhsType)
+        {
+            throw new TranspilerException("Cannot compare string with integer!");
+        }
+        
+        LoadMem(lhsLocation);
+        LoadMem(rhsLocation);
+        if (condition.Comparison == ComparisonType.Equal)
+        {
+            CompareEqual();
+        }
+        else
+        {
+            CompareNotEqual();
+        }
     }
 
     public (string, DataType) CompileExpression(Expression expression)
@@ -371,6 +428,82 @@ public class Transpiler
         BFCode += "<]";
         if(Debug) BFCode += "endloop\n";
         stackPointer--;
+    }
+
+    public void CompareEqual()
+    {
+        Pop();
+        Pop();
+        BFCode += "[->-<]+>[<->[-]]";
+        if (Debug) BFCode += "compareeq\n";
+        IncrementStackPointer();
+    }
+
+    public void CompareNotEqual()
+    {
+        Pop();
+        Pop();
+        BFCode += "[>-<-]>[[-]<+>]";
+        if (Debug) BFCode += "compareneq\n";
+        IncrementStackPointer();
+    }
+
+    public void IfTrue()
+    {
+        Pop();
+        IncrementStackPointer(3);
+        conditionalStack.Push(stackPointer);
+        BFCode += "[>+>+<<-]>[<+>-]+>[>";
+        if (Debug) BFCode += "ift\n";
+    }
+
+    public void EndIfTrue()
+    {
+        if (conditionalStack.Count == 0)
+        {
+            throw new StackException("No if statement was opened!");
+        }
+
+        if (conditionalStack.Pop() != stackPointer)
+        {
+            throw new StackException("Stack must be returned to base condition state!");
+        }
+        BFCode += "<[-]]<-<[-]";
+        stackPointer-=3;
+        if(Debug) BFCode += "endift\n";
+    }
+
+    public void ElseIfTrue()
+    {
+        if (conditionalStack.Count == 0)
+        {
+            throw new StackException("No if statement was opened!");
+        }
+
+        if (conditionalStack.Peek() != stackPointer)
+        {
+            throw new StackException("Stack must be returned to base condition state!");
+        }
+
+        BFCode += "<<->[-]]<[>>";
+        if(Debug) BFCode += "elseift\n";
+    }
+
+    public void EndElseIfTrue()
+    {
+        if (conditionalStack.Count == 0)
+        {
+            throw new StackException("No if statement was opened!");
+        }
+
+        if (conditionalStack.Pop() != stackPointer)
+        {
+            throw new StackException("Stack must be returned to base condition state!");
+        }
+
+        BFCode += "<<-]<[-]";
+        stackPointer-=3;
+        if(Debug) BFCode += "endelseift\n";
     }
 
     private void IncrementStackPointer(int increment = 1)

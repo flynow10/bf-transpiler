@@ -18,6 +18,7 @@ Block block = parser.Parse();
 
 Transpiler tp = new Transpiler(true);
 
+
 tp.CompileBlock(block);
 
 string bfCode = tp.GetCode();

@@ -1,0 +1,10 @@
+int a = 0;
+
+loop(3) {
+    a = a + 1;
+    loop (5) {
+        a = a + 1;
+    }
+}
+
+view(a);
